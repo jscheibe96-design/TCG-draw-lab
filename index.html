@@ -53,7 +53,7 @@ let deckText='',basicsText='';
 try{deckText=localStorage.getItem('tcg_deck')||'';basicsText=localStorage.getItem('tcg_basics')||''}catch(e){}
 const save=()=>{try{localStorage.setItem('tcg_deck',deckText);localStorage.setItem('tcg_basics',basicsText)}catch(e){}};
 let tab='Test',autoMull=true,rev=false,T=null,B=[],O={},X=10,entries=[],cards=[];
-const TABS=['Test','10×','Analyse','Deck'];
+const TABS=['Test','10×','Analyse','Preise','Deck'];
 const API='https://api.tcgdex.net/v2/en',cache={};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pct=x=>(x*100).toFixed(1).replace('.',',')+' %';
@@ -188,36 +188,52 @@ function vAna(){
   <div class="sc"><table><tr><th>Karte</th><th>Anz.</th><th>Start</th><th>Prize</th><th>X</th></tr>${rows.map(r=>`<tr><td><div class="nm">${r.e.img?`<img class="th" src="${esc(r.e.img)}" loading="lazy" onerror="this.remove()">`:''}<span>${esc(r.e.name)}<small>${esc(r.e.set)}</small></span></div></td><td>${r.e.count}</td><td>${pct(r.s)}</td><td>${pct(r.p)}</td><td class="hl">${pct(r.x)}</td></tr>`).join('')}</table></div>
   <p class="mut">Start = in 7 Handkarten · Prize = mind. 1 Kopie unter den 6 Preiskarten</p></div>`;
 }
+let M={},MT=null;
+const mTot=()=>Object.values(M).reduce((a,b)=>a+b,0);
+function mSet(i,d){const e=entries[i];if(!e)return;const v=(M[e.key]||0)+d;if(v<0||v>e.count||mTot()+d>6)return;if(v)M[e.key]=v;else delete M[e.key];MT=null;render()}
+function mRand(){const left={...M},pool=[];cards.forEach(c=>{if(left[c.key]>0)left[c.key]--;else pool.push(c)});
+  const s=shuffle(pool);let n=6-mTot(),i=0;while(n>0&&i<s.length){M[s[i].key]=(M[s[i].key]||0)+1;i++;n--}MT=null;render()}
+function mDeal(){
+  if(mTot()!==6){alert('Wähle zuerst genau 6 Preiskarten.');return}
+  const pr=[],left={...M},rest=[];
+  entries.forEach(e=>{for(let i=0;i<(M[e.key]||0);i++)pr.push(e)});
+  cards.forEach(c=>{if(left[c.key]>0)left[c.key]--;else rest.push(c)});
+  const hb=rest.some(c=>c.basic);let mull=0,s;
+  for(;;){s=shuffle(rest);if(!autoMull||!hb||s.slice(0,7).some(c=>c.basic)||mull>=100)break;mull++}
+  MT={hand:s.slice(0,7),prizes:pr,deck:s.slice(7),mull};render();
+}
+function vPrize(){
+  if(cards.length<13)return empty();
+  const t=mTot();
+  const rows=entries.map((e,i)=>`<tr><td><div class="nm">${e.img?`<img class="th" src="${esc(e.img)}" loading="lazy" onerror="this.remove()">`:''}<span>${esc(e.name)}<small>${esc(e.set)}</small></span></div></td><td>${e.count}</td><td style="white-space:nowrap"><button class="step" onclick="mSet(${i},-1)">−</button> <b>${M[e.key]||0}</b> <button class="step" onclick="mSet(${i},1)">+</button></td></tr>`).join('');
+  const h=`<div class="card"><div class="between"><h2>Preiskarten festlegen</h2><span class="${t===6?'ok':'mut'}">${t}/6</span></div><p class="mut">Lege fest, welche Karten unter den 6 Preiskarten liegen. Die Starthand wird danach aus den übrigen ${cards.length-t} Karten gezogen.</p><div class="row"><button class="btn g" onclick="M={};MT=null;render()">Zurücksetzen</button><button class="btn g" onclick="mRand()">Rest zufällig</button></div><div class="sc"><table><tr><th>Karte</th><th>Anz.</th><th>Preis</th></tr>${rows}</table></div></div>
+  <div class="row"><button class="btn" onclick="mDeal()">Starthand ziehen</button>${mullBtn()}</div>`;
+  if(!MT)return h;
+  return h+`<div class="card"><h2>Hand (${MT.hand.length})${MT.mull?' · '+MT.mull+' Mulligan(s)':''}</h2>${pics(MT.hand)}${MT.hand.some(c=>c.basic)?'':'<p class="bad">Kein Basis-Pokémon auf der Hand!</p>'}</div>
+  <div class="card"><h2>Preiskarten (6)</h2>${pics(MT.prizes)}</div>
+  <div class="row"><button class="btn" onclick="if(MT.deck.length){MT.hand.push(MT.deck.shift());render()}">Karte ziehen</button></div>
+  <div class="card"><h2>Nächste Karte · Deck: ${MT.deck.length}</h2><p class="mut">Die Preiskarten sind bekannt, deshalb zählt die Spalte „Echt“.</p>${tbl(MT.deck,MT.prizes,true)}</div>`;
+}
 const stTxt=()=>cards.length?cards.length+' Karten'+(cards.length===60?' ✓':' (Deck sollte 60 haben)'):'Noch kein Deck eingefügt';
 const stCls=()=>cards.length===60?'ok':cards.length?'bad':'mut';
 function vDeck(){
   return`<button class="btn" style="width:100%;margin-bottom:10px" onclick="pasteDeck()">📋 Deckliste einfügen</button>
   <div class="card"><h2 id="st" class="${stCls()}">${stTxt()}</h2><div class="mut" id="st2"></div><div class="mut bad" id="st3"></div></div>
-  <button class="btn g" style="width:100%;margin-bottom:10px" onclick="testConn()">🔧 Verbindung testen</button><div class="card" id="st4" style="display:none;white-space:pre-wrap;font-size:12px"></div>
   <div class="lbl">Deckliste (PTCGL-Format) – oder hier hineinkopieren</div>
   <textarea id="dk" rows="12" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Deckliste aus Pokémon TCG Live hier einfügen …" oninput="onDeck(this.value)">${esc(deckText)}</textarea>
   <div class="lbl">Basis-Pokémon manuell ergänzen (optional, sonst automatisch erkannt)</div>
   <textarea id="bas" rows="2" placeholder="z. B. Froakie, Budew" oninput="basicsText=this.value;save();parse();upd()">${esc(basicsText)}</textarea>`;
 }
-async function testConn(){
-  const el=document.getElementById('st4');el.style.display='block';el.textContent='Teste …';
-  const T=[['pokemontcg.io Karte','https://api.pokemontcg.io/v2/cards/base1-4?select=name',j=>j.data.name],
-   ['pokemontcg.io Set-Code (MEG 131)','https://api.pokemontcg.io/v2/cards?pageSize=1&select=name&q='+encodeURIComponent('set.ptcgoCode:MEG number:131'),j=>(j.data[0]||{}).name||'0 Treffer'],
-   ['TCGdex Karte','https://api.tcgdex.net/v2/en/cards/swsh3-136',j=>j.name+' / '+(j.image?'Bild ok':'kein Bild')]];
-  let out='Seite: '+location.protocol+'//'+location.host+'\n';
-  for(const [n,u,f] of T){try{out+='✓ '+n+': '+f(await jget(u,12000))+'\n'}catch(e){out+='✗ '+n+': '+e.name+' – '+e.message+'\n'}el.textContent=out+'…'}
-  el.textContent=out;
-}
 let dt;
-function onDeck(v){deckText=v;save();parse();upd();clearTimeout(dt);dt=setTimeout(loadImages,700)}
+function onDeck(v){deckText=v;M={};MT=null;save();parse();upd();clearTimeout(dt);dt=setTimeout(loadImages,700)}
 async function pasteDeck(){
-  try{const t=await navigator.clipboard.readText();if(!t||!t.trim())throw new Error('leer');deckText=t;save();parse();T=null;B=[];O={};render();loadImages()}
+  try{const t=await navigator.clipboard.readText();if(!t||!t.trim())throw new Error('leer');deckText=t;save();parse();T=null;B=[];O={};M={};MT=null;render();loadImages()}
   catch(e){const el=document.getElementById('dk');if(el){el.focus();el.select()}alert('Direktes Einfügen wird hier blockiert oder die Zwischenablage ist leer. Das Feld ist markiert: Strg+V (am Handy: lange drücken → Einfügen).')}
 }
 function upd(){const s=document.getElementById('st');if(s){s.className=stCls();s.textContent=stTxt()}stat();if(tab==='Analyse')refresh()}
 const desk=()=>window.matchMedia('(min-width:900px)').matches;
 let lastD=desk();
-function main(){return tab==='Test'?vTest():tab==='10×'?vBatch():tab==='Analyse'?vAna():vDeck()}
+function main(){return tab==='Test'?vTest():tab==='10×'?vBatch():tab==='Analyse'?vAna():tab==='Preise'?vPrize():vDeck()}
 function render(){
   const d=desk();if(d&&tab==='Deck')tab='Test';
   const ts=d?TABS.filter(t=>t!=='Deck'):TABS;
@@ -230,4 +246,3 @@ parse();if(!cards.length)tab='Deck';render();if(cards.length)loadImages();
 </script>
 </body>
 </html>
-
